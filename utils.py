@@ -3,24 +3,35 @@ import json
 import os
 import pandas as pd
 from datetime import datetime
+from tempfile import gettempdir
 
 def setup_logger(log_dir="output"):
-    if not os.path.exists(log_dir):
-        os.makedirs(log_dir)
+    # In serverless runtimes (like Vercel), project directories are read-only.
+    # Try requested log_dir first, then fall back to writable temp storage.
+    chosen_log_dir = log_dir
+    try:
+        os.makedirs(chosen_log_dir, exist_ok=True)
+    except OSError:
+        chosen_log_dir = os.path.join(gettempdir(), "data_cleaning_logs")
+        os.makedirs(chosen_log_dir, exist_ok=True)
     
-    log_file = os.path.join(log_dir, f"cleaning_{datetime.now().strftime('%Y%m%d_%H%M%S')}.log")
+    log_file = os.path.join(chosen_log_dir, f"cleaning_{datetime.now().strftime('%Y%m%d_%H%M%S')}.log")
     
     # Remove all handlers associated with the root logger object to avoid duplicate logs in Streamlit
     for handler in logging.root.handlers[:]:
         logging.root.removeHandler(handler)
         
+    handlers = [logging.StreamHandler()]
+    try:
+        handlers.insert(0, logging.FileHandler(log_file))
+    except OSError:
+        # If file logging is not possible, keep stdout logging only.
+        pass
+    
     logging.basicConfig(
         level=logging.INFO,
         format='%(asctime)s - %(levelname)s - %(message)s',
-        handlers=[
-            logging.FileHandler(log_file),
-            logging.StreamHandler()
-        ]
+        handlers=handlers
     )
     return logging.getLogger("DataCleaner")
 
