@@ -1,0 +1,6 @@
+{
+    "missing_threshold": 0.4,
+    "outlier_method": "iqr",
+    "outlier_action": "flag",
+    "date_columns": []
+}

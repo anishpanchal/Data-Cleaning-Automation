@@ -1,0 +1,11 @@
+ID,First Name, Last Name ,Age,Salary,Join_Date,Department,Bonus
+1,John,Doe,28,"50,000",2021-01-15,IT,
+2,Jane,Smith,,60000,2020-05-20,HR,5000
+3,Bob,Johnson,45,75000,,Finance,
+4,Alice,Williams,32,"65,000",2019-11-01,IT,1000
+1,John,Doe,28,"50,000",2021-01-15,IT,
+5,Charlie,Brown,200,80000,2022-03-10,Marketing,
+6,,,30,55000,2021-06-01,,2000
+7,David,Jones,38,90000,2018-09-12,Finance,
+8,Eve,Davis,29,1500000,2023-01-01,IT,
+9,Frank,Miller,40,70000,2017-12-05,HR,
