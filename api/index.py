@@ -1,11 +1,7 @@
 import json
 from io import BytesIO
 
-import pandas as pd
 from flask import Flask, jsonify, request
-
-from cleaner import DataCleaner
-from utils import calculate_quality_score
 
 app = Flask(__name__)
 
@@ -22,6 +18,15 @@ def root():
 
 @app.post("/clean")
 def clean():
+    # Lazy imports reduce cold-start failures in serverless environments.
+    # If dependencies fail, we return a structured error instead of crashing invocation.
+    try:
+        import pandas as pd
+        from cleaner import DataCleaner
+        from utils import calculate_quality_score
+    except Exception as exc:
+        return jsonify({"error": f"Server import failed: {exc}"}), 500
+
     uploaded = request.files.get("file")
     if uploaded is None:
         return jsonify({"error": "Missing file upload. Use form-data key 'file'."}), 400
