@@ -22,32 +22,32 @@ def test_standardize_columns(sample_df):
     expected_cols = ["first_name", "age", "salary", "join_date", "department", "bonus", "outlier_col"]
     assert list(cleaner.df.columns) == expected_cols
 
-def test_standardize_text(sample_df):
+def test_standardize_categorical_data(sample_df):
     cleaner = DataCleaner(sample_df)
     # The First Name column has spaces inside strings
-    cleaner.standardize_text()
-    assert cleaner.df["First Name "].iloc[0] == "John"
+    cleaner.standardize_categorical_data()
+    assert cleaner.df["First Name "].iloc[0] == "john"
 
 def test_remove_duplicates(sample_df):
     cleaner = DataCleaner(sample_df)
     cleaner.remove_duplicates()
     assert len(cleaner.df) == 4
 
-def test_drop_high_missing(sample_df):
+def test_drop_irrelevant_columns(sample_df):
     cleaner = DataCleaner(sample_df)
-    cleaner.drop_high_missing_cols()
+    cleaner.drop_irrelevant_columns()
     # Bonus column has 3/5 missing -> 60%, threshold is 40%
     assert "Bonus" not in cleaner.df.columns
 
-def test_convert_data_types(sample_df):
+def test_fix_data_types(sample_df):
     cleaner = DataCleaner(sample_df)
-    cleaner.convert_data_types()
+    cleaner.fix_data_types()
     assert pd.api.types.is_numeric_dtype(cleaner.df["Salary"])
     assert pd.api.types.is_datetime64_any_dtype(cleaner.df["Join_Date"])
 
 def test_impute_missing_values(sample_df):
     cleaner = DataCleaner(sample_df)
-    cleaner.convert_data_types()
+    cleaner.fix_data_types()
     cleaner.impute_missing_values()
     assert cleaner.df["Age"].isnull().sum() == 0
 

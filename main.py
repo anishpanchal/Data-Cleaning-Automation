@@ -86,10 +86,12 @@ def main():
     
     st.sidebar.header("Configuration")
     missing_thresh = st.sidebar.slider("Missing Value Threshold (%)", 10, 90, 40) / 100.0
+    outlier_method = st.sidebar.selectbox("Outlier Method", ["iqr", "zscore"])
     outlier_action = st.sidebar.selectbox("Outlier Action", ["flag", "remove"])
     
     config = {
         "missing_threshold": missing_thresh,
+        "outlier_method": outlier_method,
         "outlier_action": outlier_action
     }
     
