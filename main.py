@@ -66,18 +66,6 @@ def inject_custom_css():
     </style>
     """, unsafe_allow_html=True)
 
-def get_table_download_link(df, filename):
-    csv = df.to_csv(index=False)
-    b64 = base64.b64encode(csv.encode()).decode()
-    href = f'<a href="data:file/csv;base64,{b64}" download="{filename}" style="text-decoration: none; padding: 10px 15px; background-color: #4CAF50; color: white; border-radius: 5px; font-weight: bold;">Download Cleaned CSV</a>'
-    return href
-
-def get_report_download_link(report_path):
-    with open(report_path, "r", encoding="utf-8") as f:
-        html = f.read()
-    b64 = base64.b64encode(html.encode()).decode()
-    href = f'<a href="data:text/html;base64,{b64}" download="cleaning_report.html" style="text-decoration: none; padding: 10px 15px; background-color: #008CBA; color: white; border-radius: 5px; font-weight: bold; margin-left: 10px;">Download HTML Report</a>'
-    return href
 
 def main():
     inject_custom_css()
@@ -171,11 +159,28 @@ def main():
                     generate_html_report(before_profile, after_profile, actions, report_path)
                     
                     st.markdown("### Export Results")
-                    st.markdown(
-                        f"<div style='margin-top: 10px;'>{get_table_download_link(cleaned_df, 'cleaned_data.csv')} {get_report_download_link(report_path)}</div>", 
-                        unsafe_allow_html=True
-                    )
+                    output_csv_path = os.path.join("output", "cleaned_data.csv")
+                    cleaned_df.to_csv(output_csv_path, index=False)
                     
+                    col_dl1, col_dl2 = st.columns(2)
+                    with col_dl1:
+                        with open(output_csv_path, "rb") as f:
+                            st.download_button(
+                                label="📥 Download Cleaned CSV",
+                                data=f,
+                                file_name='cleaned_data.csv',
+                                mime='text/csv',
+                                type="primary"
+                            )
+                    with col_dl2:
+                        with open(report_path, "rb") as f:
+                            st.download_button(
+                                label="📊 Download HTML Report",
+                                data=f,
+                                file_name='cleaning_report.html',
+                                mime='text/html',
+                                type="secondary"
+                            )
         except Exception as e:
             st.error(f"Error processing file: {e}")
 

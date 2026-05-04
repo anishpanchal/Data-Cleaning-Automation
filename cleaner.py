@@ -8,7 +8,6 @@ logger = setup_logger()
 class DataCleaner:
     def __init__(self, df, config=None):
         self.df = df.copy()
-        self.original_df = df.copy()
         self.config = config or self.default_config()
         self.actions_taken = []
 
@@ -74,12 +73,11 @@ class DataCleaner:
 
     def standardize_categorical_data(self):
         for col in self.df.select_dtypes(include=['object', 'category']).columns:
-            if self.df[col].dropna().empty: continue
+            mask = self.df[col].notna()
+            if not mask.any(): continue
             
             # Convert text to lowercase, remove extra spaces
-            self.df[col] = self.df[col].astype(str).str.strip().str.lower().str.replace(r'\s+', ' ', regex=True)
-            # Replace 'nan' string created from nulls back to actual NaN
-            self.df[col] = self.df[col].replace('nan', np.nan)
+            self.df.loc[mask, col] = self.df.loc[mask, col].astype(str).str.strip().str.lower().str.replace(r'\s+', ' ', regex=True)
             self.log_action(f"Standardized text in '{col}': lowercase and stripped extra spaces.")
 
     def drop_irrelevant_columns(self):
@@ -110,13 +108,28 @@ class DataCleaner:
                     method = "mean"
                 self.df[col] = self.df[col].fillna(val)
                 self.log_action(f"Imputed missing values in '{col}' using {method} ({val:.2f}).")
-            else:
-                # Categorical
+            elif pd.api.types.is_datetime64_any_dtype(self.df[col]):
                 mode_s = self.df[col].mode()
                 if not mode_s.empty:
                     val = mode_s[0]
                     self.df[col] = self.df[col].fillna(val)
                     self.log_action(f"Imputed missing values in '{col}' using mode ('{val}').")
+            else:
+                # Categorical
+                n_unique = self.df[col].nunique()
+                total_valid = self.df[col].notna().sum()
+                
+                # If high cardinality (like names, IDs), fill with "Unknown"
+                if total_valid > 0 and (n_unique / total_valid) > 0.5:
+                    val = "unknown"
+                    self.df[col] = self.df[col].fillna(val)
+                    self.log_action(f"Imputed missing values in '{col}' using constant ('{val}').")
+                else:
+                    mode_s = self.df[col].mode()
+                    if not mode_s.empty:
+                        val = mode_s[0]
+                        self.df[col] = self.df[col].fillna(val)
+                        self.log_action(f"Imputed missing values in '{col}' using mode ('{val}').")
 
     def remove_duplicates(self):
         initial_len = len(self.df)
@@ -136,7 +149,11 @@ class DataCleaner:
                 is_num_regex = r'^[+-]?\d+(\.\d+)?$'
                 sample_clean = sample.str.replace(',', '', regex=False)
                 if sample_clean.str.match(is_num_regex).mean() > 0.5:
-                    self.df[col] = pd.to_numeric(self.df[col].astype(str).str.replace(',', '', regex=False), errors='coerce')
+                    mask = self.df[col].notna()
+                    s = self.df.loc[mask, col].astype(str).str.replace(',', '', regex=False)
+                    # Convert to numeric using pd.to_numeric only on valid strings and then apply
+                    self.df.loc[mask, col] = pd.to_numeric(s, errors='coerce')
+                    self.df[col] = pd.to_numeric(self.df[col], errors='coerce')
                     self.log_action(f"Converted '{col}' to numeric type.")
                     continue
                 
@@ -188,21 +205,26 @@ class DataCleaner:
 
     def clean_formatting_issues(self):
         for col in self.df.select_dtypes(include=['object']).columns:
+            mask = self.df[col].notna()
+            if not mask.any(): continue
+            
+            s = self.df.loc[mask, col].astype(str)
+            
             # Format emails if present
-            email_mask = self.df[col].astype(str).str.match(r'^[\w\.-]+@[\w\.-]+\.\w+$', na=False)
+            email_mask = s.str.match(r'^[\w\.-]+@[\w\.-]+\.\w+$', na=False)
             if email_mask.any():
-                self.df.loc[email_mask, col] = self.df.loc[email_mask, col].str.lower().str.strip()
+                self.df.loc[s[email_mask].index, col] = s[email_mask].str.lower().str.strip()
                 self.log_action(f"Formatted email addresses in '{col}'.")
             
             # Format phone numbers (basic cleanup of non-digits if it looks like a phone)
-            phone_mask = self.df[col].astype(str).str.match(r'^\+?[\d\s\-\(\)]+$', na=False)
+            phone_mask = s.str.match(r'^\+?[\d\s\-\(\)]+$', na=False)
             if phone_mask.mean() > 0.3:  # if > 30% looks like phone number pattern
-                self.df.loc[phone_mask, col] = self.df.loc[phone_mask, col].astype(str).str.replace(r'[^\d\+]', '', regex=True)
+                self.df.loc[s[phone_mask].index, col] = s[phone_mask].str.replace(r'[^\d\+]', '', regex=True)
                 self.log_action(f"Cleaned phone number formats in '{col}'.")
                 
             # Remove special characters from general text (excluding punctuation commonly used)
-            if not email_mask.mean() > 0.3 and not phone_mask.mean() > 0.3:
-                self.df[col] = self.df[col].astype(str).str.replace(r'[^\w\s\.,;!?-]', '', regex=True)
+            if email_mask.mean() <= 0.3 and phone_mask.mean() <= 0.3:
+                self.df.loc[mask, col] = s.str.replace(r'[^\w\s\.,;!?-]', '', regex=True)
                 self.log_action(f"Removed special characters from '{col}'.")
 
     def validate_business_rules(self):
@@ -228,8 +250,22 @@ class DataCleaner:
             except Exception as e:
                 pass
 
+    def optimize_memory(self):
+        start_mem = self.df.memory_usage(deep=True).sum() / 1024**2
+        
+        for col in self.df.select_dtypes(include=['int', 'float']).columns:
+            self.df[col] = pd.to_numeric(self.df[col], downcast='integer')
+            if self.df[col].dtype == 'float64':
+                self.df[col] = pd.to_numeric(self.df[col], downcast='float')
+        
+        end_mem = self.df.memory_usage(deep=True).sum() / 1024**2
+        if start_mem > 0:
+            reduction = 100 * (start_mem - end_mem) / start_mem
+            self.log_action(f"Optimized memory: {start_mem:.2f}MB to {end_mem:.2f}MB ({reduction:.1f}% reduction).")
+
     def clean_data(self):
         logger.info("Starting data cleaning pipeline...")
+        self.optimize_memory()
         self.standardize_columns()
         self.fix_data_types()
         self.standardize_categorical_data()
@@ -239,5 +275,6 @@ class DataCleaner:
         self.impute_missing_values()
         self.handle_outliers()
         self.validate_business_rules()
+        self.optimize_memory() # Final pass after all transforms
         logger.info("Data cleaning pipeline completed.")
         return self.df, self.actions_taken
